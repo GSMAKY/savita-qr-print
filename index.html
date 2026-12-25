@@ -32,6 +32,30 @@ button:disabled{opacity:.55}
 .btn-red{background:#fff;color:#dc2626;border:2px solid #fecaca}
 a{color:#0369a1}.hidden{display:none}
 footer{text-align:center;color:#64748b;font-size:13px;padding:10px 0 26px}
+body.admin-mode .wrap{max-width:1180px}body.admin-mode header{display:none}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(255,255,255,.94);border-radius:18px;padding:14px 18px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.dtitle{display:flex;gap:12px;align-items:center;font-size:20px}.dicon{font-size:28px;background:#e0e7ff;border-radius:12px;padding:8px}
+.live{color:#16a34a;font-size:13px;font-weight:700}.live.paused{color:#dc2626}
+.dactions{display:flex;gap:8px;flex-wrap:wrap}
+.dbtn{width:auto;margin:0;padding:10px 14px;font-size:14px;background:#f1f5f9;color:#1f2937;border-radius:10px;text-decoration:none;font-weight:700;cursor:pointer;display:inline-block}
+.dbtn.primary{background:#4f46e5;color:#fff}.dbtn.green{background:#dcfce7;color:#166534}
+.dbar{display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.94);border-radius:18px;padding:14px 18px;margin-top:12px;font-weight:700;font-size:14px}
+.switch{position:relative;display:inline-block;width:46px;height:26px;vertical-align:middle;margin:0}
+.switch input{display:none}.switch span{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s}
+.switch span:before{content:'';position:absolute;width:20px;height:20px;background:#fff;border-radius:50%;top:3px;left:3px;transition:.2s}
+.switch input:checked+span{background:#22c55e}.switch input:checked+span:before{left:23px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
+.stat{background:rgba(255,255,255,.95);border-radius:18px;padding:18px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.07)}
+.stat b{font-size:28px;display:block}.stat small{color:#64748b;font-weight:700;font-size:11px;letter-spacing:.5px}
+.sic{font-size:22px;border-radius:12px;padding:10px}.purple{background:#ede9fe}.yellow{background:#fef3c7}.greenbg{background:#dcfce7}.red{background:#fee2e2}
+.qtable{width:100%;border-collapse:collapse;font-size:14px;min-width:760px}
+.qtable th{text-align:left;color:#64748b;font-size:11px;letter-spacing:.6px;padding:12px 8px;border-bottom:2px solid #f1f5f9}
+.qtable td{padding:12px 8px;border-bottom:1px solid #f8fafc;vertical-align:middle}
+.pill{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800}
+.p-pending{background:#fef3c7;color:#92400e}.p-waiting{background:#e0e7ff;color:#3730a3}.p-done{background:#dcfce7;color:#166534}
+.p-rejected,.p-expired,.p-deleted{background:#fee2e2;color:#991b1b}
+.abtn{width:auto;margin:2px;padding:8px 12px;font-size:13px;border-radius:9px}
+@media print{body>*{display:none}}
 </style>
 </head>
 <body>
@@ -67,12 +91,12 @@ footer{text-align:center;color:#64748b;font-size:13px;padding:10px 0 26px}
     <select id="color"><option value="bw">Black &amp; White</option><option value="color">Colour</option></select>
     <button id="send">📤 Print ke liye bhejein</button>
     <div class="msg" id="msg"></div>
-    <p class="small">🔒 <b>Privacy:</b> Aapka document sirf dukaan (admin login) dekh sakti hai. Print ho jaane par ya 24 ghante baad document apne aap delete ho jata hai. Print dukaan ke printer par hoga — token number dukaan par batayein.</p>
+    <p class="small">🔒 <b>Privacy:</b> Aapka document sirf dukaan (admin login) dekh sakti hai. Print ho jaane par document delete ho jata hai; sirf token/record 5 din rehta hai, phir wo bhi apne aap delete. Print dukaan ke printer par hoga — token number dukaan par batayein.</p>
   </div>
 </div>
 
 <div id="admin" class="hidden">
-  <div class="card" id="loginCard">
+  <div class="card" id="loginCard" style="max-width:480px;margin:16px auto">
     <h2 style="margin-top:0">🔐 Dukaan Login</h2>
     <p class="small" id="setupNote"></p>
     <div id="codeBox" class="hidden"><label>Setup code</label><input id="code" placeholder="Setup code"></div>
@@ -81,17 +105,51 @@ footer{text-align:center;color:#64748b;font-size:13px;padding:10px 0 26px}
     <button id="loginBtn">Login karein</button>
     <div class="msg" id="loginMsg"></div>
   </div>
-  <div class="card hidden" id="queueCard">
-    <h2 style="margin-top:0">🖨️ Print Queue <span id="count"></span></h2>
-    <p class="small">Naya document apne aap dikhega (har 15 second me refresh). Print button se document khulega — wahan se printer chunein. Asal auto-print ke liye printer wala computer chahiye; ye queue ek click print/download deti hai.</p>
-    <div id="jobs"></div>
-    <button class="btn-blue" id="refresh">🔄 Refresh</button>
-    <label>Naya password (badalna ho to)</label>
-    <input id="oldPw" type="password" placeholder="Purana password">
-    <input id="newPw" type="password" placeholder="Naya password" style="margin-top:8px">
-    <button class="btn-green" id="changePw">Password badlein</button>
-    <div class="msg" id="adminMsg"></div>
-    <button class="btn-red" id="logout">Logout</button>
+  <div id="dash" class="hidden">
+    <div class="dhead">
+      <div class="dtitle"><div class="dicon">🏪</div><div><b>सविता जन सेवा केन्द्र</b>
+      <div class="live" id="liveBadge">● Live Counter Queue Active</div></div></div>
+      <div class="dactions">
+        <label class="dbtn primary" style="margin:0">⬆️ Direct Upload File<input type="file" id="directFile" accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
+        <button class="dbtn" id="copyLink">🔗 Copy Customer Link</button>
+        <button class="dbtn" id="viewQr">▦ View / Download QR</button>
+        <a class="dbtn" href="/poster.html" target="_blank">🖨️ QR Poster (A4)</a>
+      </div>
+    </div>
+    <div class="dbar">
+      <span>Auto-Print Mode <label class="switch"><input type="checkbox" id="autoPrint"><span></span></label></span>
+      <span>Permission Mode <label class="switch"><input type="checkbox" id="permMode"><span></span></label></span>
+      <span>🕐 Auto-Delete <select id="autoDel" style="width:auto;padding:7px">
+        <option value="1">1 Hour</option><option value="6">6 Hours</option><option value="24">24 Hours</option><option value="72">3 Days</option><option value="120">5 Days</option></select></span>
+      <button class="dbtn green" id="queueToggle">⏸ Queue Active</button>
+      <button class="dbtn" id="clearDone">🧹 Clear Completed Jobs</button>
+    </div>
+    <p class="small" style="margin:8px 2px">⚠️ Auto-Print sach: naya document aate hi browser ka print dialog khulega, printer wahi se chunna hoga. Printer wale computer ke bina asal auto-print nahi hota. Permission Mode on ho to customer document pehle Approve karna hoga. Document print ke baad delete, record 5 din summary ke liye, 5 din se purana sab auto-delete.</p>
+    <div class="stats">
+      <div class="stat"><span class="sic purple">👥</span><div><b id="stWalkin">0</b><small>WALK-IN CUSTOMERS (AAJ)</small></div></div>
+      <div class="stat"><span class="sic yellow">⏳</span><div><b id="stPending">0</b><small>PENDING FILES</small></div></div>
+      <div class="stat"><span class="sic greenbg">✅</span><div><b id="stPrinted">0</b><small>PRINTED FILES (AAJ)</small></div></div>
+      <div class="stat"><span class="sic red">✖️</span><div><b id="stRejected">0</b><small>REJECTED / FAILED (AAJ)</small></div></div>
+    </div>
+    <div class="dhead" style="margin-top:18px"><b style="font-size:19px">📚 Live Document Print Queue</b>
+      <button class="dbtn" id="refresh">🔄 Refresh</button></div>
+    <div class="card" style="padding:6px 14px;overflow-x:auto"><table class="qtable">
+      <thead><tr><th>#</th><th>CUSTOMER / TOKEN</th><th>DOCUMENT</th><th>COPIES</th><th>COLOR</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+      <tbody id="jobs"></tbody></table></div>
+    <div class="card">
+      <div class="dhead"><b style="font-size:18px">📊 5 Dino ki Summary</b>
+      <span><button class="dbtn" id="sumPrint">🖨️ Summary Print</button>
+      <button class="dbtn" id="sumCsv">⬇️ CSV Download</button></span></div>
+      <div style="overflow-x:auto"><table class="qtable" id="sumTable"></table></div>
+    </div>
+    <div class="card" style="max-width:520px">
+      <b>Password badlein</b>
+      <input id="oldPw" type="password" placeholder="Purana password" style="margin-top:10px">
+      <input id="newPw" type="password" placeholder="Naya password" style="margin-top:8px">
+      <button class="btn-green" id="changePw">Password badlein</button>
+      <div class="msg" id="adminMsg"></div>
+      <button class="btn-red" id="logout">Logout</button>
+    </div>
   </div>
 </div>
 
@@ -118,10 +176,11 @@ $('send').onclick=async()=>{
   $('send').disabled=false;$('send').textContent='📤 Print ke liye bhejein';
 };
 
-// ---- admin ----
-let setupNeeded=false,timer=null;
+// ---- admin dashboard ----
+let setupNeeded=false,timer=null,seenIds=new Set(),firstLoad=true,summaryData=null,curSettings={};
 function route(){
   const admin=location.hash==='#admin';
+  document.body.classList.toggle('admin-mode',admin);
   $('customer').classList.toggle('hidden',admin);
   $('admin').classList.toggle('hidden',!admin);
   if(admin)initAdmin();
@@ -140,36 +199,89 @@ $('loginBtn').onclick=async()=>{
   if(out.ok){sessionStorage.setItem('qr_token',out.token);openQueue();}
   else show($('loginMsg'),'❌ '+esc(out.error||'Error'),false);
 };
-function openQueue(){$('loginCard').classList.add('hidden');$('queueCard').classList.remove('hidden');loadJobs();clearInterval(timer);timer=setInterval(loadJobs,15000);}
+function openQueue(){$('loginCard').classList.add('hidden');$('dash').classList.remove('hidden');loadJobs();loadSummary();clearInterval(timer);timer=setInterval(()=>{loadJobs();loadSummary();},15000);}
+const tok=()=>sessionStorage.getItem('qr_token');
 async function loadJobs(){
-  const out=await api({action:'list',token:sessionStorage.getItem('qr_token')});
+  const out=await api({action:'dashboard',token:tok()});
   if(!out.ok){sessionStorage.removeItem('qr_token');location.reload();return;}
-  $('count').textContent='('+out.jobs.length+' pending)';
-  $('jobs').innerHTML=out.jobs.length?out.jobs.map(j=>`
-    <div class="job"><b>${esc(j.token)}</b> • ${esc(j.file_name)}
-    <div class="meta">${esc(j.name||'Naam nahi')} ${j.mobile?'• 📞 '+esc(j.mobile):''}<br>
-    Copy: ${j.copies} • ${j.color==='color'?'Colour':'Black & White'} • ${esc(j.page_size)}<br>
-    ${new Date(j.created_at).toLocaleString('hi-IN')}</div>
-    <div class="btns">
-      <button class="btn-blue" onclick="getFile(${j.id},true)">🖨️ Print</button>
-      <button class="btn-green" onclick="getFile(${j.id},false)">⬇️ Download</button>
-      <button onclick="markDone(${j.id})">✅ Print ho gaya</button>
-      <button class="btn-red" onclick="delJob(${j.id})">🗑️ Delete</button>
-    </div></div>`).join(''):'<p class="small">Queue khaali hai. Customer QR scan karke document bhejenge to yahan dikhega.</p>';
+  curSettings=out.settings||{};
+  $('autoPrint').checked=!!curSettings.auto_print;$('permMode').checked=!!curSettings.permission_mode;
+  $('autoDel').value=String(curSettings.auto_delete_hours||24);
+  $('queueToggle').textContent=curSettings.queue_paused?'▶ Queue Band Hai — Chalu Karein':'⏸ Queue Active';
+  $('liveBadge').textContent=curSettings.queue_paused?'● Queue Band Hai':'● Live Counter Queue Active';
+  $('liveBadge').classList.toggle('paused',!!curSettings.queue_paused);
+  $('stWalkin').textContent=out.stats.walkin;$('stPending').textContent=out.stats.pending;
+  $('stPrinted').textContent=out.stats.printed;$('stRejected').textContent=out.stats.rejected;
+  const stName={pending:'PENDING',waiting:'APPROVAL BAAKI',done:'PRINTED ✅',rejected:'REJECTED',expired:'EXPIRED',deleted:'DELETED'};
+  $('jobs').innerHTML=out.jobs.length?out.jobs.map((j,i)=>`<tr>
+    <td>#${i+1}</td>
+    <td><b>${esc(j.name||'Customer')}</b>${j.source==='walkin'?' <span class="pill p-waiting">WALK-IN</span>':''}<br><small>Token ${esc(j.token)}${j.mobile?' • 📞 '+esc(j.mobile):''}<br>${new Date(j.created_at).toLocaleString('hi-IN')}</small></td>
+    <td><b>${esc(j.file_name)}</b><br><small>${j.file_size?Math.round(j.file_size/1024)+' KB • ':''}${esc(j.page_size)}</small></td>
+    <td>${j.copies}</td><td>${j.color==='color'?'Colour':'BW'}</td>
+    <td><span class="pill p-${esc(j.status)}">${stName[j.status]||esc(j.status)}</span></td>
+    <td>${(j.status==='pending'||j.status==='waiting')?`
+      ${j.status==='waiting'?`<button class="abtn btn-green" onclick="actJob('approve',${j.id})">✅ Approve</button>`:''}
+      <button class="abtn btn-blue" onclick="getFile(${j.id},true)">🖨️ Print</button>
+      <button class="abtn btn-green" onclick="getFile(${j.id},false)">⬇️ Download</button>
+      <button class="abtn" onclick="actJob('done',${j.id})">Print ho gaya</button>
+      <button class="abtn btn-red" onclick="actJob('${j.status==='waiting'?'reject':'delete'}',${j.id})">🗑️</button>`:'<small>—</small>'}</td></tr>`).join('')
+    :'<tr><td colspan="7" class="small">Queue khaali hai. Customer QR scan karke document bhejenge to yahan dikhega.</td></tr>';
+  if(curSettings.auto_print&&!firstLoad){
+    const fresh=out.jobs.filter(j=>j.status==='pending'&&!seenIds.has(j.id));
+    if(fresh.length)getFile(fresh[0].id,true);
+  }
+  out.jobs.forEach(j=>seenIds.add(j.id));firstLoad=false;
+}
+async function loadSummary(){
+  const out=await api({action:'summary',token:tok()});if(!out.ok)return;summaryData=out;
+  const row=(d,b)=>`<tr${b?' style="font-weight:800;background:#f8fafc"':''}><td>${esc(d.date||'KUL (5 DIN)')}</td><td>${d.jobs}</td><td>${d.printed}</td><td>${d.pending}</td><td>${d.rejected}</td><td>${d.bw}</td><td>${d.color}</td><td>${d.copies}</td><td>${d.walkin}</td></tr>`;
+  $('sumTable').innerHTML='<thead><tr><th>DIN</th><th>JOBS</th><th>PRINTED</th><th>PENDING</th><th>REJECTED</th><th>B/W</th><th>COLOUR</th><th>COPIES</th><th>WALK-IN</th></tr></thead><tbody>'
+    +out.days.map(d=>row(d)).join('')+row(out.total,true)+'</tbody>';
 }
 window.getFile=async(id,print)=>{
-  const out=await api({action:'download',token:sessionStorage.getItem('qr_token'),id});
+  const out=await api({action:'download',token:tok(),id});
   if(!out.ok)return show($('adminMsg'),'❌ '+esc(out.error),false);
   const bytes=Uint8Array.from(atob(out.data_base64),c=>c.charCodeAt(0));
   const url=URL.createObjectURL(new Blob([bytes],{type:out.mime}));
   if(print){const w=window.open(url,'_blank');if(w)w.onload=()=>setTimeout(()=>{try{w.print()}catch(e){}},600);}
   else{const a=document.createElement('a');a.href=url;a.download=out.file_name;a.click();}
 };
-window.markDone=async id=>{await api({action:'done',token:sessionStorage.getItem('qr_token'),id});loadJobs();};
-window.delJob=async id=>{if(confirm('Ye document delete karein?')){await api({action:'delete',token:sessionStorage.getItem('qr_token'),id});loadJobs();}};
-$('refresh').onclick=loadJobs;
+window.actJob=async(action,id)=>{
+  if(action==='delete'&&!confirm('Ye document delete karein?'))return;
+  await api({action,token:tok(),id});loadJobs();loadSummary();
+};
+async function saveSettings(patch){await api({action:'settings',token:tok(),...patch});loadJobs();}
+$('autoPrint').onchange=e=>saveSettings({auto_print:e.target.checked});
+$('permMode').onchange=e=>saveSettings({permission_mode:e.target.checked});
+$('autoDel').onchange=e=>saveSettings({auto_delete_hours:e.target.value});
+$('queueToggle').onclick=()=>saveSettings({queue_paused:!curSettings.queue_paused});
+$('clearDone').onclick=async()=>{if(confirm('Printed/rejected jobs saaf karein? 5 din summary se bhi hat jayenge.')){await api({action:'clear_completed',token:tok()});loadJobs();loadSummary();}};
+$('refresh').onclick=()=>{loadJobs();loadSummary();};
+$('copyLink').onclick=async()=>{await navigator.clipboard.writeText(location.origin+'/');$('copyLink').textContent='✅ Link Copy Ho Gaya';setTimeout(()=>$('copyLink').textContent='🔗 Copy Customer Link',2000);};
+$('viewQr').onclick=()=>window.open('/poster.html','_blank');
+$('directFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(f.size>4*1024*1024)return show($('adminMsg'),'❌ File 4 MB se badi hai.',false);
+  const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f);});
+  const out=await api({action:'upload',token:tok(),source:'walkin',name:'Walk-in Customer',copies:1,color:'bw',page_size:'A4',file_name:f.name,mime:f.type,data_base64:data});
+  show($('adminMsg'),out.ok?'✅ Walk-in file queue me aa gayi, token '+esc(out.token):'❌ '+esc(out.error),out.ok);
+  e.target.value='';loadJobs();loadSummary();
+};
+$('sumCsv').onclick=()=>{
+  if(!summaryData)return;
+  const lines=['Din,Jobs,Printed,Pending,Rejected,BW,Colour,Copies,Walk-in',
+    ...summaryData.days.map(d=>[d.date,d.jobs,d.printed,d.pending,d.rejected,d.bw,d.color,d.copies,d.walkin].join(',')),
+    ['KUL',summaryData.total.jobs,summaryData.total.printed,summaryData.total.pending,summaryData.total.rejected,summaryData.total.bw,summaryData.total.color,summaryData.total.copies,summaryData.total.walkin].join(',')];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));a.download='savita-print-summary-5din.csv';a.click();
+};
+$('sumPrint').onclick=()=>{
+  if(!summaryData)return;
+  const w=window.open('','_blank');
+  w.document.write('<title>5 Dino ki Summary</title><h2>सविता जन सेवा केन्द्र — 5 Dino ki Print Summary</h2>'+$('sumTable').outerHTML.replace('qtable',''));
+  w.document.close();setTimeout(()=>w.print(),400);
+};
 $('changePw').onclick=async()=>{
-  const out=await api({action:'change_password',token:sessionStorage.getItem('qr_token'),old_password:$('oldPw').value,new_password:$('newPw').value});
+  const out=await api({action:'change_password',token:tok(),old_password:$('oldPw').value,new_password:$('newPw').value});
   show($('adminMsg'),out.ok?'✅ Password badal gaya.':'❌ '+esc(out.error),out.ok);
 };
 $('logout').onclick=()=>{sessionStorage.removeItem('qr_token');location.hash='';location.reload();};
