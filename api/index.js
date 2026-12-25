@@ -69,8 +69,9 @@ async function ensure(sql) {
     copies INT DEFAULT 1, color TEXT, page_size TEXT, file_name TEXT, mime TEXT,
     file_data BYTEA, status TEXT DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now(), done_at TIMESTAMPTZ)`;
-  // auto-delete: 24 ghante purane pending document hata do
-  await sql`UPDATE qr_jobs SET file_data=NULL, status='expired' WHERE status='pending' AND created_at < now() - interval '24 hours'`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'customer'`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS file_size INT DEFAULT 0`;
+  await cleanup(sql);
 }
 async function getSetting(sql, key) {
   if (LOCAL) return localLoad().settings[key] || null;
@@ -82,6 +83,23 @@ async function setSetting(sql, key, value) {
   await sql`INSERT INTO qr_settings(key,value) VALUES(${key},${value}) ON CONFLICT(key) DO UPDATE SET value=${value}`;
 }
 
+async function dashSettings(sql){
+  const g=async(k,d)=>{const v=await getSetting(sql,k);return v==null?d:v;};
+  return { auto_print:(await g('auto_print','0'))==='1', permission_mode:(await g('permission_mode','0'))==='1',
+    queue_paused:(await g('queue_paused','0'))==='1', auto_delete_hours:parseInt(await g('auto_delete_hours','24'),10)||24 };
+}
+async function cleanup(sql){
+  const st=await dashSettings(sql);
+  const hrs=Math.min(120,Math.max(1,st.auto_delete_hours));
+  if(LOCAL){
+    const s=localLoad(); const now=Date.now();
+    s.jobs=s.jobs.filter(j=>now-new Date(j.created_at).getTime() < 5*864e5);
+    s.jobs.forEach(j=>{ if((j.status==='pending'||j.status==='waiting') && now-new Date(j.created_at).getTime()>hrs*36e5){j.status='expired';j.data=null;} });
+    localSave(s); return;
+  }
+  await sql`DELETE FROM qr_jobs WHERE created_at < now() - interval '5 days'`;
+  await sql`UPDATE qr_jobs SET file_data=NULL,status='expired' WHERE status IN ('pending','waiting') AND created_at < now() - (${hrs} * interval '1 hour')`;
+}
 module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   const send = (code, obj) => { res.statusCode = code; res.end(JSON.stringify(obj)); };
@@ -94,7 +112,7 @@ module.exports = async (req, res) => {
   if (!LOCAL && !sql) return send(500, { ok: false, error: 'Server setup baaki hai (DATABASE_URL). Dukaan par sampark karein.' });
   if (!secret()) return send(500, { ok: false, error: 'Server setup baaki hai (AUTH_SECRET).' });
   try {
-    if (!LOCAL) await ensure(sql);
+    if (!LOCAL) await ensure(sql); else await cleanup(null);
 
     if (action === 'status') {
       const hash = await getSetting(sql, 'admin_hash');
@@ -102,6 +120,10 @@ module.exports = async (req, res) => {
     }
 
     if (action === 'upload') {
+      const st=await dashSettings(sql);
+      const source=body.source==='walkin'?'walkin':'customer';
+      if(source==='walkin' && !verifyToken(body.token)) return send(401,{ok:false,error:'Login karein.'});
+      if(source==='customer' && st.queue_paused) return send(400,{ok:false,error:'Print queue abhi band hai. Dukaan par sampark karein: '+SHOP.phone});
       const name = clean(body.name, 80), mobile = clean(body.mobile, 15);
       const copies = Math.min(50, Math.max(1, parseInt(body.copies, 10) || 1));
       const color = body.color === 'color' ? 'color' : 'bw';
@@ -123,11 +145,12 @@ module.exports = async (req, res) => {
       const token = makeToken();
       if (LOCAL) {
         const s = localLoad();
-        s.jobs.push({ id: s.jobs.length + 1, token, name, mobile, copies, color, page_size: pageSize, file_name: fileName, mime, data: buf.toString('base64'), status: 'pending', created_at: new Date().toISOString() });
+        s.jobs.push({ id: (s.jobs.reduce((m,j)=>Math.max(m,j.id),0)+1), token, name, mobile, copies, color, page_size: pageSize, file_name: fileName, mime, data: buf.toString('base64'), status: (source==='customer'&&st.permission_mode)?'waiting':'pending', source, file_size: buf.length, created_at: new Date().toISOString() });
         localSave(s);
       } else {
-        await sql`INSERT INTO qr_jobs(token,name,mobile,copies,color,page_size,file_name,mime,file_data)
-          VALUES(${token},${name},${mobile},${copies},${color},${pageSize},${fileName},${mime},${buf})`;
+        const status=(source==='customer'&&st.permission_mode)?'waiting':'pending';
+        await sql`INSERT INTO qr_jobs(token,name,mobile,copies,color,page_size,file_name,mime,file_data,status,source,file_size)
+          VALUES(${token},${name},${mobile},${copies},${color},${pageSize},${fileName},${mime},${buf},${status},${source},${buf.length})`;
       }
       return send(200, { ok: true, token, message: 'Document dukaan ki print queue me aa gaya hai.' });
     }
@@ -155,21 +178,64 @@ module.exports = async (req, res) => {
     // ---- admin only ----
     if (!verifyToken(body.token)) return send(401, { ok: false, error: 'Login karein.' });
 
-    if (action === 'list') {
+    if (action === 'list' || action === 'dashboard') {
       let jobs;
-      if (LOCAL) jobs = localLoad().jobs.filter(j => j.status === 'pending').map(({ data, ...rest }) => rest).reverse();
-      else jobs = await sql`SELECT id,token,name,mobile,copies,color,page_size,file_name,mime,status,created_at
-        FROM qr_jobs WHERE status='pending' ORDER BY created_at DESC LIMIT 100`;
-      return send(200, { ok: true, jobs });
+      if (LOCAL) jobs = localLoad().jobs.map(({ data, ...rest }) => rest).reverse();
+      else jobs = await sql`SELECT id,token,name,mobile,copies,color,page_size,file_name,mime,status,source,file_size,created_at,done_at
+        FROM qr_jobs ORDER BY created_at DESC LIMIT 500`;
+      const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+      const dayOf=j=>new Date(j.created_at).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+      const stats={ walkin: jobs.filter(j=>j.source==='walkin'&&dayOf(j)===today).length,
+        pending: jobs.filter(j=>j.status==='pending'||j.status==='waiting').length,
+        printed: jobs.filter(j=>j.status==='done'&&dayOf(j)===today).length,
+        rejected: jobs.filter(j=>['rejected','expired','failed'].includes(j.status)&&dayOf(j)===today).length };
+      return send(200, { ok: true, jobs, stats, settings: await dashSettings(sql) });
+    }
+    if (action === 'summary') {
+      let jobs;
+      if (LOCAL) jobs = localLoad().jobs;
+      else jobs = await sql`SELECT copies,color,status,source,created_at FROM qr_jobs ORDER BY created_at`;
+      const days=[];
+      for(let i=4;i>=0;i--){
+        const d=new Date(Date.now()-i*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+        const js=jobs.filter(j=>new Date(j.created_at).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})===d);
+        days.push({ date:d, jobs:js.length, printed:js.filter(j=>j.status==='done').length,
+          pending:js.filter(j=>j.status==='pending'||j.status==='waiting').length,
+          rejected:js.filter(j=>['rejected','expired','failed'].includes(j.status)).length,
+          bw:js.filter(j=>j.color!=='color').length, color:js.filter(j=>j.color==='color').length,
+          copies:js.reduce((a,j)=>a+(j.copies||1),0), walkin:js.filter(j=>j.source==='walkin').length });
+      }
+      const total=days.reduce((a,d)=>({jobs:a.jobs+d.jobs,printed:a.printed+d.printed,pending:a.pending+d.pending,rejected:a.rejected+d.rejected,bw:a.bw+d.bw,color:a.color+d.color,copies:a.copies+d.copies,walkin:a.walkin+d.walkin}),{jobs:0,printed:0,pending:0,rejected:0,bw:0,color:0,copies:0,walkin:0});
+      return send(200,{ok:true,days,total});
+    }
+    if (action === 'settings') {
+      if('auto_print' in body) await setSetting(sql,'auto_print',body.auto_print?'1':'0');
+      if('permission_mode' in body) await setSetting(sql,'permission_mode',body.permission_mode?'1':'0');
+      if('queue_paused' in body) await setSetting(sql,'queue_paused',body.queue_paused?'1':'0');
+      if('auto_delete_hours' in body) await setSetting(sql,'auto_delete_hours',String(Math.min(120,Math.max(1,parseInt(body.auto_delete_hours,10)||24))));
+      await cleanup(sql);
+      return send(200,{ok:true,settings:await dashSettings(sql)});
+    }
+    if (action === 'clear_completed') {
+      if (LOCAL){const s=localLoad();s.jobs=s.jobs.filter(j=>j.status==='pending'||j.status==='waiting');localSave(s);}
+      else await sql`DELETE FROM qr_jobs WHERE status NOT IN ('pending','waiting')`;
+      return send(200,{ok:true});
+    }
+    if (action === 'approve' || action === 'reject') {
+      const id=parseInt(body.id,10);
+      if (LOCAL){const s=localLoad();const j=s.jobs.find(x=>x.id===id);if(j){j.status=action==='approve'?'pending':'rejected';if(action==='reject')j.data=null;localSave(s);}}
+      else if(action==='approve') await sql`UPDATE qr_jobs SET status='pending' WHERE id=${id} AND status='waiting'`;
+      else await sql`UPDATE qr_jobs SET status='rejected',file_data=NULL WHERE id=${id}`;
+      return send(200,{ok:true});
     }
     if (action === 'download') {
       const id = parseInt(body.id, 10);
       if (LOCAL) {
-        const j = localLoad().jobs.find(x => x.id === id && x.status === 'pending');
+        const j = localLoad().jobs.find(x => x.id === id && (x.status === 'pending'||x.status==='waiting'));
         if (!j || !j.data) return send(404, { ok: false, error: 'Document nahi mila (shayad delete ho gaya).' });
         return send(200, { ok: true, file_name: j.file_name, mime: j.mime, data_base64: j.data });
       }
-      const rows = await sql`SELECT file_name,mime,file_data FROM qr_jobs WHERE id=${id} AND status='pending'`;
+      const rows = await sql`SELECT file_name,mime,file_data FROM qr_jobs WHERE id=${id} AND status IN ('pending','waiting')`;
       if (!rows.length || !rows[0].file_data) return send(404, { ok: false, error: 'Document nahi mila (shayad delete ho gaya).' });
       return send(200, { ok: true, file_name: rows[0].file_name, mime: rows[0].mime, data_base64: Buffer.from(rows[0].file_data).toString('base64') });
     }
