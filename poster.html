@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Poster — सविता जन सेवा केन्द्र</title>
+<style>
+body{font-family:system-ui,sans-serif;text-align:center;margin:0;padding:24px;background:#fff7ed;color:#1f2937}
+.poster{max-width:520px;margin:auto;background:#fff;border:6px solid #ea580c;border-radius:28px;padding:28px 20px}
+h1{color:#9a3412;margin:6px 0;font-size:34px}.big{font-size:24px;font-weight:800}
+#qr{display:flex;justify-content:center;margin:18px 0}#qr img,#qr canvas{border:10px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.15)}
+.phone{font-size:22px;font-weight:800;color:#0369a1}
+button{padding:14px 28px;border:0;border-radius:14px;background:#ea580c;color:#fff;font-size:18px;font-weight:800;cursor:pointer;margin-top:18px}
+@media print{button{display:none}body{background:#fff;padding:0}}
+</style></head><body>
+<div class="poster">
+  <div class="big">🖨️ QR Scan karke Print bhejein</div>
+  <h1>सविता जन सेवा केन्द्र</h1>
+  <p>Surjeet Kumar Verma</p>
+  <div id="qr"></div>
+  <p class="big">1. QR scan karo &nbsp; 2. PDF/photo bhejo &nbsp; 3. Print lo</p>
+  <p class="phone">📞 +91 7522010241</p>
+  <p id="url"></p>
+</div>
+<button onclick="window.print()">🖨️ Poster print karein</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const target=new URLSearchParams(location.search).get('url')||location.origin+'/';
+document.getElementById('url').textContent=target;
+new QRCode(document.getElementById('qr'),{text:target,width:300,height:300,correctLevel:QRCode.CorrectLevel.M});
+</script></body></html>

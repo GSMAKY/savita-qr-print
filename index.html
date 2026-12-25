@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>सविता जन सेवा केन्द्र — QR से Print</title>
+<meta name="description" content="QR scan karke PDF/photo bhejein, dukaan par print taiyaar milega. Savita Jan Seva Kendra, Surjeet Kumar Verma, +91 7522010241">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:linear-gradient(160deg,#fff7ed,#ffedd5 45%,#e0f2fe);color:#1f2937;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+header{text-align:center;padding:22px 10px 8px}
+.badge{display:inline-block;background:#ea580c;color:#fff;padding:4px 14px;border-radius:999px;font-size:13px;font-weight:700}
+h1{margin:10px 0 4px;font-size:30px;color:#9a3412}
+.sub{color:#475569;margin:2px 0}.phone{font-weight:700;color:#0369a1;text-decoration:none;font-size:18px}
+.card{background:rgba(255,255,255,.92);border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 10px 30px rgba(154,52,18,.15)}
+label{display:block;font-weight:700;margin:14px 0 6px}
+input,select{width:100%;padding:13px;border:2px solid #fed7aa;border-radius:12px;font-size:16px;background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{width:100%;padding:15px;border:0;border-radius:14px;background:linear-gradient(90deg,#ea580c,#f59e0b);color:#fff;font-size:18px;font-weight:800;margin-top:18px;cursor:pointer}
+button:disabled{opacity:.55}
+.small{font-size:13px;color:#64748b;line-height:1.55}
+.msg{padding:14px;border-radius:12px;margin-top:14px;display:none;line-height:1.5}
+.ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}
+.token{font-size:26px;font-weight:900;letter-spacing:2px}
+.steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;font-size:13px}
+.steps div{background:#fff7ed;border-radius:14px;padding:12px 6px}
+.job{border:2px solid #ffedd5;border-radius:16px;padding:14px;margin:12px 0;background:#fff}
+.job b{font-size:17px}.meta{color:#475569;font-size:14px;line-height:1.6}
+.job .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.job button{margin-top:10px;padding:11px;font-size:15px}
+.btn-blue{background:linear-gradient(90deg,#0284c7,#38bdf8)}.btn-green{background:linear-gradient(90deg,#16a34a,#4ade80)}
+.btn-red{background:#fff;color:#dc2626;border:2px solid #fecaca}
+a{color:#0369a1}.hidden{display:none}
+footer{text-align:center;color:#64748b;font-size:13px;padding:10px 0 26px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="badge">🖨️ QR से Print सेवा</span>
+  <h1>सविता जन सेवा केन्द्र</h1>
+  <p class="sub">Surjeet Kumar Verma</p>
+  <a class="phone" href="tel:+917522010241">📞 +91 7522010241</a>
+</header>
+
+<div id="customer">
+  <div class="card steps">
+    <div>📱<br><b>1.</b> QR scan karo</div>
+    <div>📄<br><b>2.</b> PDF / photo bhejo</div>
+    <div>🖨️<br><b>3.</b> Dukaan par print lo</div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Print ke liye document bhejein</h2>
+    <label>PDF ya photo chunein *</label>
+    <input type="file" id="file" accept="application/pdf,image/jpeg,image/png,image/webp">
+    <p class="small">Zyada se zyada 4 MB. Badi file ho to dukaan par call/WhatsApp karein.</p>
+    <label>Aapka naam (optional)</label>
+    <input id="name" placeholder="Naam likhein">
+    <label>Mobile number (optional)</label>
+    <input id="mobile" inputmode="numeric" maxlength="10" placeholder="10 ank ka number">
+    <div class="row">
+      <div><label>Copy kitni?</label><input id="copies" type="number" min="1" max="50" value="1"></div>
+      <div><label>Page size</label>
+        <select id="size"><option>A4</option><option>A3</option><option>Legal</option><option>Photo</option></select></div>
+    </div>
+    <label>Rang</label>
+    <select id="color"><option value="bw">Black &amp; White</option><option value="color">Colour</option></select>
+    <button id="send">📤 Print ke liye bhejein</button>
+    <div class="msg" id="msg"></div>
+    <p class="small">🔒 <b>Privacy:</b> Aapka document sirf dukaan (admin login) dekh sakti hai. Print ho jaane par ya 24 ghante baad document apne aap delete ho jata hai. Print dukaan ke printer par hoga — token number dukaan par batayein.</p>
+  </div>
+</div>
+
+<div id="admin" class="hidden">
+  <div class="card" id="loginCard">
+    <h2 style="margin-top:0">🔐 Dukaan Login</h2>
+    <p class="small" id="setupNote"></p>
+    <div id="codeBox" class="hidden"><label>Setup code</label><input id="code" placeholder="Setup code"></div>
+    <label>Password</label>
+    <input id="password" type="password" placeholder="Password">
+    <button id="loginBtn">Login karein</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+  <div class="card hidden" id="queueCard">
+    <h2 style="margin-top:0">🖨️ Print Queue <span id="count"></span></h2>
+    <p class="small">Naya document apne aap dikhega (har 15 second me refresh). Print button se document khulega — wahan se printer chunein. Asal auto-print ke liye printer wala computer chahiye; ye queue ek click print/download deti hai.</p>
+    <div id="jobs"></div>
+    <button class="btn-blue" id="refresh">🔄 Refresh</button>
+    <label>Naya password (badalna ho to)</label>
+    <input id="oldPw" type="password" placeholder="Purana password">
+    <input id="newPw" type="password" placeholder="Naya password" style="margin-top:8px">
+    <button class="btn-green" id="changePw">Password badlein</button>
+    <div class="msg" id="adminMsg"></div>
+    <button class="btn-red" id="logout">Logout</button>
+  </div>
+</div>
+
+<footer>सविता जन सेवा केन्द्र • Surjeet Kumar Verma • <a href="tel:+917522010241">+91 7522010241</a><br>
+<a href="#admin" id="adminLink">Dukaan login</a> • <a href="/poster.html">QR poster</a></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+async function api(body){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();}
+function show(el,text,ok){el.className='msg '+(ok?'ok':'err');el.style.display='block';el.innerHTML=text;}
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('send').onclick=async()=>{
+  const f=$('file').files[0],msg=$('msg');
+  if(!f)return show(msg,'Pehle PDF ya photo chunein.',false);
+  if(f.size>4*1024*1024)return show(msg,'File 4 MB se badi hai. Chhoti file bhejein ya dukaan par call karein: +91 7522010241',false);
+  $('send').disabled=true;$('send').textContent='Bhej rahe hain…';
+  try{
+    const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f);});
+    const out=await api({action:'upload',name:$('name').value,mobile:$('mobile').value,copies:$('copies').value,color:$('color').value,page_size:$('size').value,file_name:f.name,mime:f.type,data_base64:data});
+    if(out.ok)show(msg,'✅ Document dukaan ki print queue me aa gaya!<br>Aapka token: <span class="token">'+esc(out.token)+'</span><br>Dukaan par ye token batayein.',true);
+    else show(msg,'❌ '+esc(out.error||'Error'),false);
+  }catch(e){show(msg,'❌ Internet/server error. Dobara try karein.',false);}
+  $('send').disabled=false;$('send').textContent='📤 Print ke liye bhejein';
+};
+
+// ---- admin ----
+let setupNeeded=false,timer=null;
+function route(){
+  const admin=location.hash==='#admin';
+  $('customer').classList.toggle('hidden',admin);
+  $('admin').classList.toggle('hidden',!admin);
+  if(admin)initAdmin();
+}
+window.addEventListener('hashchange',route);
+async function initAdmin(){
+  if(sessionStorage.getItem('qr_token'))return openQueue();
+  const st=await api({action:'status'}).catch(()=>({}));
+  setupNeeded=!!st.setup_needed;
+  $('setupNote').textContent=setupNeeded?'Pehli baar: dukaan ka admin password set karein. Ye password sirf dukaan ke paas rakhein, baad me badal sakte hain.':'';
+  $('codeBox').classList.toggle('hidden',!(setupNeeded&&st.setup_code_needed));
+  $('loginBtn').textContent=setupNeeded?'Password set karke login karein':'Login karein';
+}
+$('loginBtn').onclick=async()=>{
+  const out=await api(setupNeeded?{action:'setup',password:$('password').value,code:$('code').value}:{action:'login',password:$('password').value});
+  if(out.ok){sessionStorage.setItem('qr_token',out.token);openQueue();}
+  else show($('loginMsg'),'❌ '+esc(out.error||'Error'),false);
+};
+function openQueue(){$('loginCard').classList.add('hidden');$('queueCard').classList.remove('hidden');loadJobs();clearInterval(timer);timer=setInterval(loadJobs,15000);}
+async function loadJobs(){
+  const out=await api({action:'list',token:sessionStorage.getItem('qr_token')});
+  if(!out.ok){sessionStorage.removeItem('qr_token');location.reload();return;}
+  $('count').textContent='('+out.jobs.length+' pending)';
+  $('jobs').innerHTML=out.jobs.length?out.jobs.map(j=>`
+    <div class="job"><b>${esc(j.token)}</b> • ${esc(j.file_name)}
+    <div class="meta">${esc(j.name||'Naam nahi')} ${j.mobile?'• 📞 '+esc(j.mobile):''}<br>
+    Copy: ${j.copies} • ${j.color==='color'?'Colour':'Black & White'} • ${esc(j.page_size)}<br>
+    ${new Date(j.created_at).toLocaleString('hi-IN')}</div>
+    <div class="btns">
+      <button class="btn-blue" onclick="getFile(${j.id},true)">🖨️ Print</button>
+      <button class="btn-green" onclick="getFile(${j.id},false)">⬇️ Download</button>
+      <button onclick="markDone(${j.id})">✅ Print ho gaya</button>
+      <button class="btn-red" onclick="delJob(${j.id})">🗑️ Delete</button>
+    </div></div>`).join(''):'<p class="small">Queue khaali hai. Customer QR scan karke document bhejenge to yahan dikhega.</p>';
+}
+window.getFile=async(id,print)=>{
+  const out=await api({action:'download',token:sessionStorage.getItem('qr_token'),id});
+  if(!out.ok)return show($('adminMsg'),'❌ '+esc(out.error),false);
+  const bytes=Uint8Array.from(atob(out.data_base64),c=>c.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([bytes],{type:out.mime}));
+  if(print){const w=window.open(url,'_blank');if(w)w.onload=()=>setTimeout(()=>{try{w.print()}catch(e){}},600);}
+  else{const a=document.createElement('a');a.href=url;a.download=out.file_name;a.click();}
+};
+window.markDone=async id=>{await api({action:'done',token:sessionStorage.getItem('qr_token'),id});loadJobs();};
+window.delJob=async id=>{if(confirm('Ye document delete karein?')){await api({action:'delete',token:sessionStorage.getItem('qr_token'),id});loadJobs();}};
+$('refresh').onclick=loadJobs;
+$('changePw').onclick=async()=>{
+  const out=await api({action:'change_password',token:sessionStorage.getItem('qr_token'),old_password:$('oldPw').value,new_password:$('newPw').value});
+  show($('adminMsg'),out.ok?'✅ Password badal gaya.':'❌ '+esc(out.error),out.ok);
+};
+$('logout').onclick=()=>{sessionStorage.removeItem('qr_token');location.hash='';location.reload();};
+route();
+</script>
+</body>
+</html>
