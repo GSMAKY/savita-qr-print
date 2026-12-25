@@ -71,6 +71,13 @@ async function ensure(sql) {
     created_at TIMESTAMPTZ DEFAULT now(), done_at TIMESTAMPTZ)`;
   await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'customer'`;
   await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS file_size INT DEFAULT 0`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS pages INT DEFAULT 1`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS amount_paise INT DEFAULT 0`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS pay_status TEXT DEFAULT 'na'`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS utr TEXT`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE qr_jobs ADD COLUMN IF NOT EXISTS agent_error TEXT`;
   await cleanup(sql);
 }
 async function getSetting(sql, key) {
@@ -85,8 +92,27 @@ async function setSetting(sql, key, value) {
 
 async function dashSettings(sql){
   const g=async(k,d)=>{const v=await getSetting(sql,k);return v==null?d:v;};
+  const rateBw=Math.max(0,Math.min(1000,parseFloat(await g('rate_bw','5'))||0));
+  const rateColor=Math.max(0,Math.min(1000,parseFloat(await g('rate_color','10'))||0));
+  const upiId=clean(await g('upi_id',''),80);
   return { auto_print:(await g('auto_print','0'))==='1', permission_mode:(await g('permission_mode','0'))==='1',
-    queue_paused:(await g('queue_paused','0'))==='1', auto_delete_hours:parseInt(await g('auto_delete_hours','24'),10)||24 };
+    queue_paused:(await g('queue_paused','0'))==='1', auto_delete_hours:parseInt(await g('auto_delete_hours','24'),10)||24,
+    upi_id:upiId, upi_name:clean(await g('upi_name',SHOP.name),80), rate_bw:rateBw, rate_color:rateColor,
+    payment_enabled:!!upiId, agent_enabled:!!(await getSetting(sql,'agent_key_hash')),
+    agent_key_hint:await g('agent_key_hint','') };
+}
+function payInfo(st,copies,color,pages){
+  if(!st.payment_enabled) return { required:false, amount_paise:0, amount:0 };
+  const rate=color==='color'?st.rate_color:st.rate_bw;
+  const amountPaise=Math.round(rate*100)*copies*pages;
+  return { required:amountPaise>0, amount_paise:amountPaise, amount:amountPaise/100, rate, copies, pages,
+    upi_id:st.upi_id, upi_name:st.upi_name };
+}
+async function agentOk(sql,key){
+  const stored=await getSetting(sql,'agent_key_hash');
+  if(!stored||!key) return false;
+  const hash=crypto.createHash('sha256').update(String(key)).digest('hex');
+  try{return crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(stored));}catch(e){return false;}
 }
 async function cleanup(sql){
   const st=await dashSettings(sql);
@@ -94,11 +120,13 @@ async function cleanup(sql){
   if(LOCAL){
     const s=localLoad(); const now=Date.now();
     s.jobs=s.jobs.filter(j=>now-new Date(j.created_at).getTime() < 5*864e5);
-    s.jobs.forEach(j=>{ if((j.status==='pending'||j.status==='waiting') && now-new Date(j.created_at).getTime()>hrs*36e5){j.status='expired';j.data=null;} });
+    s.jobs.forEach(j=>{ if(j.status==='printing'&&j.claimed_at&&now-new Date(j.claimed_at).getTime()>10*60000){j.status='pending';j.claimed_at=null;}
+      if((j.status==='pending'||j.status==='waiting') && now-new Date(j.created_at).getTime()>hrs*36e5){j.status='expired';j.data=null;} });
     localSave(s); return;
   }
+  await sql`UPDATE qr_jobs SET status='pending',claimed_at=NULL WHERE status='printing' AND claimed_at < now() - interval '10 minutes'`;
   await sql`DELETE FROM qr_jobs WHERE created_at < now() - interval '5 days'`;
-  await sql`UPDATE qr_jobs SET file_data=NULL,status='expired' WHERE status IN ('pending','waiting') AND created_at < now() - (${hrs} * interval '1 hour')`;
+  await sql`UPDATE qr_jobs SET file_data=NULL,status='expired' WHERE status IN ('pending','waiting','printing') AND created_at < now() - (${hrs} * interval '1 hour')`;
 }
 module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -116,7 +144,80 @@ module.exports = async (req, res) => {
 
     if (action === 'status') {
       const hash = await getSetting(sql, 'admin_hash');
-      return send(200, { ok: true, shop: SHOP, setup_needed: !hash, setup_code_needed: !!process.env.SETUP_CODE });
+      const st = await dashSettings(sql);
+      return send(200, { ok: true, shop: SHOP, setup_needed: !hash, setup_code_needed: !!process.env.SETUP_CODE,
+        payment: { enabled: st.payment_enabled, upi_id: st.payment_enabled ? st.upi_id : '', upi_name: st.upi_name,
+          rate_bw: st.rate_bw, rate_color: st.rate_color } });
+    }
+
+    if (action === 'pay_utr') {
+      const token = clean(body.token, 20).toUpperCase();
+      const utr = clean(body.utr, 30).replace(/\s/g, '');
+      if (!/^PR-[A-Z0-9]{6}$/.test(token)) return send(400, { ok: false, error: 'Token sahi nahi hai.' });
+      if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) return send(400, { ok: false, error: 'UTR / reference number sahi daalein (payment app ki history me milta hai).' });
+      if (LOCAL) {
+        const s = localLoad(); const j = s.jobs.find(x => x.token === token);
+        if (!j) return send(404, { ok: false, error: 'Token nahi mila.' });
+        if (j.pay_status === 'paid') return send(200, { ok: true, pay_status: 'paid', message: 'Payment pehle se Paid mark hai.' });
+        if (!j.pay_status || j.pay_status === 'na') return send(400, { ok: false, error: 'Is job par online payment lagu nahi hai.' });
+        j.utr = utr; j.pay_status = 'utr_submitted'; localSave(s);
+      } else {
+        const rows = await sql`SELECT pay_status FROM qr_jobs WHERE token=${token}`;
+        if (!rows.length) return send(404, { ok: false, error: 'Token nahi mila.' });
+        if (rows[0].pay_status === 'paid') return send(200, { ok: true, pay_status: 'paid', message: 'Payment pehle se Paid mark hai.' });
+        if (!rows[0].pay_status || rows[0].pay_status === 'na') return send(400, { ok: false, error: 'Is job par online payment lagu nahi hai.' });
+        await sql`UPDATE qr_jobs SET utr=${utr},pay_status='utr_submitted' WHERE token=${token}`;
+      }
+      return send(200, { ok: true, pay_status: 'utr_submitted',
+        message: 'UTR dukaan ko mil gaya. Dukaan payment check karke Paid mark karegi — tab tak status "Verification baaki" rahega.' });
+    }
+
+    // ---- print agent (alag key, admin password nahi) ----
+    if (['agent_pending','agent_download','agent_done','agent_fail'].includes(action)) {
+      if (blocked('agent')) return send(429, { ok: false, error: 'Bahut galat koshish. 5 minute baad try karein.' });
+      if (!(await agentOk(sql, body.agent_key))) { failed('agent'); return send(401, { ok: false, error: 'Agent key galat hai ya band kar di gayi hai.' }); }
+      attempts.delete('agent');
+      if (action === 'agent_pending') {
+        let jobs;
+        if (LOCAL) jobs = localLoad().jobs.filter(j => j.status === 'pending')
+          .map(j => ({ id:j.id, token:j.token, name:j.name, copies:j.copies, color:j.color, page_size:j.page_size,
+            file_name:j.file_name, mime:j.mime, pages:j.pages||1, pay_status:j.pay_status||'na', created_at:j.created_at }));
+        else jobs = await sql`SELECT id,token,name,copies,color,page_size,file_name,mime,pages,pay_status,created_at
+          FROM qr_jobs WHERE status='pending' ORDER BY created_at ASC LIMIT 20`;
+        jobs = jobs.map(j => ({ ...j, print_allowed: ['na','paid'].includes(j.pay_status || 'na') }));
+        return send(200, { ok: true, jobs });
+      }
+      const id = parseInt(body.id, 10);
+      if (action === 'agent_download') {
+        if (LOCAL) {
+          const s = localLoad(); const j = s.jobs.find(x => x.id === id && x.status === 'pending');
+          if (!j || !j.data) return send(404, { ok: false, error: 'Document nahi mila.' });
+          if (!['na','paid'].includes(j.pay_status || 'na')) return send(403, { ok: false, error: 'Payment verification baaki hai, print ruka hai.' });
+          j.status = 'printing'; j.claimed_at = new Date().toISOString(); localSave(s);
+          return send(200, { ok: true, job: { id:j.id, token:j.token, copies:j.copies, color:j.color, page_size:j.page_size, file_name:j.file_name, mime:j.mime }, data_base64: j.data });
+        }
+        const rows = await sql`UPDATE qr_jobs SET status='printing',claimed_at=now()
+          WHERE id=${id} AND status='pending' AND COALESCE(pay_status,'na') IN ('na','paid')
+          RETURNING id,token,copies,color,page_size,file_name,mime,file_data`;
+        if (!rows.length || !rows[0].file_data) return send(404, { ok: false, error: 'Document nahi mila ya payment verification baaki hai.' });
+        const r = rows[0];
+        return send(200, { ok: true, job: { id:r.id, token:r.token, copies:r.copies, color:r.color, page_size:r.page_size, file_name:r.file_name, mime:r.mime },
+          data_base64: Buffer.from(r.file_data).toString('base64') });
+      }
+      if (action === 'agent_done' || action === 'agent_fail') {
+        const err = clean(body.error, 300);
+        if (LOCAL) {
+          const s = localLoad(); const j = s.jobs.find(x => x.id === id);
+          if (j) { if (action === 'agent_done') { j.status='done'; j.data=null; j.done_at=new Date().toISOString(); }
+            else { j.status='pending'; j.agent_error=err; } j.claimed_at=null; localSave(s); }
+        } else if (action === 'agent_done') {
+          await sql`UPDATE qr_jobs SET status='done',file_data=NULL,done_at=now(),claimed_at=NULL,agent_error=NULL WHERE id=${id} AND status='printing'`;
+        } else {
+          await sql`UPDATE qr_jobs SET status='pending',claimed_at=NULL,agent_error=${err} WHERE id=${id} AND status='printing'`;
+        }
+        return send(200, { ok: true });
+      }
+      return send(400, { ok: false, error: 'Unknown agent action' });
     }
 
     if (action === 'upload') {
@@ -143,16 +244,21 @@ module.exports = async (req, res) => {
         : head.startsWith('RIFF');
       if (!magicOk) return send(400, { ok: false, error: 'File sahi nahi lag rahi. Asli PDF/photo bhejein.' });
       const token = makeToken();
+      const pages = mime === 'application/pdf'
+        ? Math.min(500, Math.max(1, parseInt(body.pages, 10) || 1)) : 1;
+      const pay = source === 'customer' ? payInfo(st, copies, color, pages) : { required:false, amount_paise:0 };
+      const payStatus = pay.required ? 'unpaid' : 'na';
       if (LOCAL) {
         const s = localLoad();
-        s.jobs.push({ id: (s.jobs.reduce((m,j)=>Math.max(m,j.id),0)+1), token, name, mobile, copies, color, page_size: pageSize, file_name: fileName, mime, data: buf.toString('base64'), status: (source==='customer'&&st.permission_mode)?'waiting':'pending', source, file_size: buf.length, created_at: new Date().toISOString() });
+        s.jobs.push({ id: (s.jobs.reduce((m,j)=>Math.max(m,j.id),0)+1), token, name, mobile, copies, color, page_size: pageSize, file_name: fileName, mime, data: buf.toString('base64'), status: (source==='customer'&&st.permission_mode)?'waiting':'pending', source, file_size: buf.length, pages, amount_paise: pay.amount_paise, pay_status: payStatus, utr: null, created_at: new Date().toISOString() });
         localSave(s);
       } else {
         const status=(source==='customer'&&st.permission_mode)?'waiting':'pending';
-        await sql`INSERT INTO qr_jobs(token,name,mobile,copies,color,page_size,file_name,mime,file_data,status,source,file_size)
-          VALUES(${token},${name},${mobile},${copies},${color},${pageSize},${fileName},${mime},${buf},${status},${source},${buf.length})`;
+        await sql`INSERT INTO qr_jobs(token,name,mobile,copies,color,page_size,file_name,mime,file_data,status,source,file_size,pages,amount_paise,pay_status)
+          VALUES(${token},${name},${mobile},${copies},${color},${pageSize},${fileName},${mime},${buf},${status},${source},${buf.length},${pages},${pay.amount_paise},${payStatus})`;
       }
-      return send(200, { ok: true, token, message: 'Document dukaan ki print queue me aa gaya hai.' });
+      return send(200, { ok: true, token, message: 'Document dukaan ki print queue me aa gaya hai.',
+        payment: pay.required ? { ...pay, pay_status: payStatus } : { required:false } });
     }
 
     if (action === 'setup') {
@@ -181,12 +287,12 @@ module.exports = async (req, res) => {
     if (action === 'list' || action === 'dashboard') {
       let jobs;
       if (LOCAL) jobs = localLoad().jobs.map(({ data, ...rest }) => rest).reverse();
-      else jobs = await sql`SELECT id,token,name,mobile,copies,color,page_size,file_name,mime,status,source,file_size,created_at,done_at
+      else jobs = await sql`SELECT id,token,name,mobile,copies,color,page_size,file_name,mime,status,source,file_size,pages,amount_paise,pay_status,utr,agent_error,created_at,done_at
         FROM qr_jobs ORDER BY created_at DESC LIMIT 500`;
       const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
       const dayOf=j=>new Date(j.created_at).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
       const stats={ walkin: jobs.filter(j=>j.source==='walkin'&&dayOf(j)===today).length,
-        pending: jobs.filter(j=>j.status==='pending'||j.status==='waiting').length,
+        pending: jobs.filter(j=>['pending','waiting','printing'].includes(j.status)).length,
         printed: jobs.filter(j=>j.status==='done'&&dayOf(j)===today).length,
         rejected: jobs.filter(j=>['rejected','expired','failed'].includes(j.status)&&dayOf(j)===today).length };
       return send(200, { ok: true, jobs, stats, settings: await dashSettings(sql) });
@@ -194,7 +300,7 @@ module.exports = async (req, res) => {
     if (action === 'summary') {
       let jobs;
       if (LOCAL) jobs = localLoad().jobs;
-      else jobs = await sql`SELECT copies,color,status,source,created_at FROM qr_jobs ORDER BY created_at`;
+      else jobs = await sql`SELECT copies,color,status,source,amount_paise,pay_status,created_at FROM qr_jobs ORDER BY created_at`;
       const days=[];
       for(let i=4;i>=0;i--){
         const d=new Date(Date.now()-i*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
@@ -203,9 +309,10 @@ module.exports = async (req, res) => {
           pending:js.filter(j=>j.status==='pending'||j.status==='waiting').length,
           rejected:js.filter(j=>['rejected','expired','failed'].includes(j.status)).length,
           bw:js.filter(j=>j.color!=='color').length, color:js.filter(j=>j.color==='color').length,
-          copies:js.reduce((a,j)=>a+(j.copies||1),0), walkin:js.filter(j=>j.source==='walkin').length });
+          copies:js.reduce((a,j)=>a+(j.copies||1),0), walkin:js.filter(j=>j.source==='walkin').length,
+          paid_amount:js.filter(j=>j.pay_status==='paid').reduce((a,j)=>a+(j.amount_paise||0),0)/100 });
       }
-      const total=days.reduce((a,d)=>({jobs:a.jobs+d.jobs,printed:a.printed+d.printed,pending:a.pending+d.pending,rejected:a.rejected+d.rejected,bw:a.bw+d.bw,color:a.color+d.color,copies:a.copies+d.copies,walkin:a.walkin+d.walkin}),{jobs:0,printed:0,pending:0,rejected:0,bw:0,color:0,copies:0,walkin:0});
+      const total=days.reduce((a,d)=>({jobs:a.jobs+d.jobs,printed:a.printed+d.printed,pending:a.pending+d.pending,rejected:a.rejected+d.rejected,bw:a.bw+d.bw,color:a.color+d.color,copies:a.copies+d.copies,walkin:a.walkin+d.walkin,paid_amount:a.paid_amount+d.paid_amount}),{jobs:0,printed:0,pending:0,rejected:0,bw:0,color:0,copies:0,walkin:0,paid_amount:0});
       return send(200,{ok:true,days,total});
     }
     if (action === 'settings') {
@@ -213,12 +320,48 @@ module.exports = async (req, res) => {
       if('permission_mode' in body) await setSetting(sql,'permission_mode',body.permission_mode?'1':'0');
       if('queue_paused' in body) await setSetting(sql,'queue_paused',body.queue_paused?'1':'0');
       if('auto_delete_hours' in body) await setSetting(sql,'auto_delete_hours',String(Math.min(120,Math.max(1,parseInt(body.auto_delete_hours,10)||24))));
+      if('upi_id' in body){
+        const upi=clean(body.upi_id,80);
+        if(upi && !/^[A-Za-z0-9.\-_]{2,}@[A-Za-z][A-Za-z0-9.\-]{1,}$/.test(upi))
+          return send(400,{ok:false,error:'UPI ID sahi nahi lag rahi (jaise naam@okhdfcbank). Khaali chhodne par payment band ho jayega.'});
+        await setSetting(sql,'upi_id',upi);
+      }
+      if('upi_name' in body) await setSetting(sql,'upi_name',clean(body.upi_name,80)||SHOP.name);
+      if('rate_bw' in body) await setSetting(sql,'rate_bw',String(Math.max(0,Math.min(1000,parseFloat(body.rate_bw)||0))));
+      if('rate_color' in body) await setSetting(sql,'rate_color',String(Math.max(0,Math.min(1000,parseFloat(body.rate_color)||0))));
       await cleanup(sql);
       return send(200,{ok:true,settings:await dashSettings(sql)});
     }
+    if (action === 'verify_payment') {
+      const id=parseInt(body.id,10);
+      if (LOCAL){const s=localLoad();const j=s.jobs.find(x=>x.id===id);
+        if(!j||!['unpaid','utr_submitted'].includes(j.pay_status)) return send(400,{ok:false,error:'Is job ka payment verify nahi ho sakta.'});
+        j.pay_status='paid';j.paid_at=new Date().toISOString();localSave(s);}
+      else{
+        const rows=await sql`UPDATE qr_jobs SET pay_status='paid',paid_at=now() WHERE id=${id} AND pay_status IN ('unpaid','utr_submitted') RETURNING id`;
+        if(!rows.length) return send(400,{ok:false,error:'Is job ka payment verify nahi ho sakta.'});
+      }
+      return send(200,{ok:true,pay_status:'paid'});
+    }
+    if (action === 'reject_payment') {
+      const id=parseInt(body.id,10);
+      if (LOCAL){const s=localLoad();const j=s.jobs.find(x=>x.id===id);if(j&&j.pay_status==='utr_submitted'){j.pay_status='unpaid';j.utr=null;localSave(s);}}
+      else await sql`UPDATE qr_jobs SET pay_status='unpaid',utr=NULL WHERE id=${id} AND pay_status='utr_submitted'`;
+      return send(200,{ok:true,pay_status:'unpaid'});
+    }
+    if (action === 'agent_key_create') {
+      const key='agent_'+crypto.randomBytes(24).toString('hex');
+      await setSetting(sql,'agent_key_hash',crypto.createHash('sha256').update(key).digest('hex'));
+      await setSetting(sql,'agent_key_hint','****'+key.slice(-4));
+      return send(200,{ok:true,agent_key:key,message:'Ye key sirf abhi dikh rahi hai. Print Agent me daalein, kisi ko na bhejein. Nayi key banane par purani band ho jayegi.'});
+    }
+    if (action === 'agent_key_revoke') {
+      await setSetting(sql,'agent_key_hash',''); await setSetting(sql,'agent_key_hint','');
+      return send(200,{ok:true});
+    }
     if (action === 'clear_completed') {
-      if (LOCAL){const s=localLoad();s.jobs=s.jobs.filter(j=>j.status==='pending'||j.status==='waiting');localSave(s);}
-      else await sql`DELETE FROM qr_jobs WHERE status NOT IN ('pending','waiting')`;
+      if (LOCAL){const s=localLoad();s.jobs=s.jobs.filter(j=>['pending','waiting','printing'].includes(j.status));localSave(s);}
+      else await sql`DELETE FROM qr_jobs WHERE status NOT IN ('pending','waiting','printing')`;
       return send(200,{ok:true});
     }
     if (action === 'approve' || action === 'reject') {
@@ -231,11 +374,11 @@ module.exports = async (req, res) => {
     if (action === 'download') {
       const id = parseInt(body.id, 10);
       if (LOCAL) {
-        const j = localLoad().jobs.find(x => x.id === id && (x.status === 'pending'||x.status==='waiting'));
+        const j = localLoad().jobs.find(x => x.id === id && (['pending','waiting','printing'].includes(x.status)));
         if (!j || !j.data) return send(404, { ok: false, error: 'Document nahi mila (shayad delete ho gaya).' });
         return send(200, { ok: true, file_name: j.file_name, mime: j.mime, data_base64: j.data });
       }
-      const rows = await sql`SELECT file_name,mime,file_data FROM qr_jobs WHERE id=${id} AND status IN ('pending','waiting')`;
+      const rows = await sql`SELECT file_name,mime,file_data FROM qr_jobs WHERE id=${id} AND status IN ('pending','waiting','printing')`;
       if (!rows.length || !rows[0].file_data) return send(404, { ok: false, error: 'Document nahi mila (shayad delete ho gaya).' });
       return send(200, { ok: true, file_name: rows[0].file_name, mime: rows[0].mime, data_base64: Buffer.from(rows[0].file_data).toString('base64') });
     }
