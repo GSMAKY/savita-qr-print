@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print Agent Setup Guide — सविता जन सेवा केन्द्र</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:20px;background:#fff7ed;color:#1f2937;line-height:1.65}
+.box{max-width:760px;margin:auto;background:#fff;border-radius:20px;padding:26px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+h1{color:#9a3412}h2{margin-top:28px;color:#9a3412}
+code{background:#f1f5f9;padding:2px 7px;border-radius:6px;word-break:break-all}
+.warn{background:#fef3c7;border-radius:12px;padding:12px 16px}
+.ok{background:#dcfce7;border-radius:12px;padding:12px 16px}
+a.btn{display:inline-block;padding:12px 20px;border-radius:12px;background:#ea580c;color:#fff;font-weight:800;text-decoration:none;margin:6px 6px 6px 0}
+@media print{a.btn{display:none}}
+</style></head><body><div class="box">
+<h1>🖨️ Print Agent Setup Guide</h1>
+<p><b>सविता जन सेवा केन्द्र</b> • Surjeet Kumar Verma • +91 7522010241</p>
+<p>Print Agent dukaan ke <b>printer wale Windows computer</b> par chalta hai. Customer QR se document bhejega, payment Paid hote hi agent use download karke <b>default printer</b> par apne aap print bhej dega. Aapko har baar Print button nahi dabana padega.</p>
+
+<h2>Pehle ye taiyaar rakhein</h2>
+<ul>
+<li>Windows computer, printer laga aur <b>default printer</b> set ho</li>
+<li>Internet chalu ho</li>
+<li>Dashboard login: <a href="/#admin">savita-qr-print.vercel.app/#admin</a></li>
+</ul>
+
+<h2>Setup — sirf pehli baar (5 minute)</h2>
+<ol>
+<li>Dashboard kholein → <b>Print Agent</b> hisse me <b>🔑 Agent Key Banayein</b> dabayein. Key copy kar lein — ye sirf ek baar dikhti hai.</li>
+<li>Computer par ek folder banayein, jaise <code>C:\SavitaPrint</code></li>
+<li>Dashboard se <b>Print Agent Script</b> aur <b>Ek-Click Setup</b> dono download karke usi folder me rakhein.</li>
+<li><b>print-agent-setup.bat</b> par double-click karein. Kaali window khulegi aur Agent Key maangegi — key paste karke Enter dabayein.</li>
+<li>Window me <i>"Print Agent chalu hai"</i> likha aaye to setup ho gaya. <b>Ye window khuli rakhein</b> — band karne par auto-print ruk jayega.</li>
+<li>Test: apne phone se QR scan karke ek page bhejein. Payment chalu ho to pay karke UTR daalein, dashboard se <b>Verify — Paid</b> dabayein. Print apne aap nikalna chahiye.</li>
+</ol>
+
+<div class="warn"><b>PDF print dialog khul raha hai?</b> Kuch PDF reader bina poochhe print nahi karte. Iska pakka ilaaj muft <b>SumatraPDF</b> hai: sumatrapdfreader.org se download karke uski <code>SumatraPDF.exe</code> file ko bhi usi folder (<code>C:\SavitaPrint</code>) me rakh dein. Agent use apne aap pehchan lega aur PDF chup-chaap print hoga.</div>
+
+<h2>Computer chalu hote hi agent apne aap chale</h2>
+<ol>
+<li>Keyboard par <code>Win + R</code> dabayein, <code>shell:startup</code> likhkar Enter karein.</li>
+<li>Khule folder me <b>print-agent-setup.bat</b> ka shortcut bana kar daal dein (file par right-click → Send to → Desktop shortcut, phir shortcut yahan le aayein).</li>
+</ol>
+
+<h2>Roz ka kaam</h2>
+<ul>
+<li>Agent har 10 second me nayi queue dekhta hai.</li>
+<li><b>Payment Paid hue bina print nahi hoga</b> (payment chalu ho to). Customer UTR bhejega, aap dashboard me payment check karke <b>Verify — Paid</b> dabayenge, tab print niklega.</li>
+<li>Permission Mode on ho to pehle dashboard se <b>Approve</b> bhi karna hoga.</li>
+<li>Print ke baad document server aur computer dono se delete ho jata hai.</li>
+<li>Copy ki sankhya agent sambhalta hai. Colour/B/W aur page size printer ki setting se hoga — colour print ke liye printer setting me colour chuna ho.</li>
+</ul>
+
+<h2>Suraksha</h2>
+<ul>
+<li>Agent <b>alag key</b> se chalta hai, admin password computer par kahin nahi jaata.</li>
+<li>Key kisi ko na bhejein. Computer badle ya key leak lage to dashboard se <b>⛔ Key Band Karein</b> dabayein aur nayi key banayein — purana agent turant ruk jayega.</li>
+<li>Agent sirf apni site <code>savita-qr-print.vercel.app</code> se document leta hai, aur print ke baad local file delete kar deta hai.</li>
+<li>Log file: <code>%APPDATA%\SavitaPrintAgent\agent.log</code></li>
+</ul>
+
+<h2>Pareshani aaye to</h2>
+<ul>
+<li><b>"Agent key galat hai"</b> — dashboard se nayi key banayein, phir <code>%APPDATA%\SavitaPrintAgent\config.json</code> file delete karke setup dobara chalayein.</li>
+<li><b>Print nahi nikal raha</b> — printer on hai? Default printer sahi hai? Kaali window me kya likha aa raha hai, wahi asal wajah hai.</li>
+<li><b>Document queue me atka hai</b> — payment Paid hua? Permission Mode me Approve hua? Dashboard me status dekhein.</li>
+</ul>
+<div class="ok">Agent band ho to bhi kaam nahi rukega — dashboard se haath se Print kar sakte hain, purana tareeka hamesha chalu hai.</div>
+<p><a class="btn" href="/print-agent.ps1" download>⬇️ Print Agent Script</a>
+<a class="btn" href="/print-agent-setup.bat" download>⬇️ Ek-Click Setup</a>
+<a class="btn" href="/#admin">Dashboard kholein</a></p>
+</div></body></html>

@@ -53,7 +53,9 @@ body.admin-mode .wrap{max-width:1180px}body.admin-mode header{display:none}
 .qtable td{padding:12px 8px;border-bottom:1px solid #f8fafc;vertical-align:middle}
 .pill{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800}
 .p-pending{background:#fef3c7;color:#92400e}.p-waiting{background:#e0e7ff;color:#3730a3}.p-done{background:#dcfce7;color:#166534}
-.p-rejected,.p-expired,.p-deleted{background:#fee2e2;color:#991b1b}
+.p-rejected,.p-expired,.p-deleted{background:#fee2e2;color:#991b1b}.p-printing{background:#dbeafe;color:#1e40af}
+.pay-unpaid{background:#fee2e2;color:#991b1b}.pay-utr_submitted{background:#fef3c7;color:#92400e}.pay-paid{background:#dcfce7;color:#166534}.pay-na{background:#f1f5f9;color:#64748b}
+#payQr{display:flex;justify-content:center;margin:12px 0}.amount{font-size:30px;font-weight:900;color:#166534}
 .abtn{width:auto;margin:2px;padding:8px 12px;font-size:13px;border-radius:9px}
 @media print{body>*{display:none}}
 </style>
@@ -89,8 +91,21 @@ body.admin-mode .wrap{max-width:1180px}body.admin-mode header{display:none}
     </div>
     <label>Rang</label>
     <select id="color"><option value="bw">Black &amp; White</option><option value="color">Colour</option></select>
+    <div class="msg" id="estimate" style="background:#eff6ff;color:#1e40af"></div>
     <button id="send">📤 Print ke liye bhejein</button>
     <div class="msg" id="msg"></div>
+    <div id="payBox" class="hidden" style="margin-top:16px;border:2px solid #bbf7d0;border-radius:16px;padding:16px;background:#f0fdf4">
+      <b style="font-size:18px">💳 UPI se payment karein</b>
+      <p class="small" id="payDetail"></p>
+      <div style="text-align:center"><span class="amount" id="payAmount"></span></div>
+      <div id="payQr"></div>
+      <a id="upiLink" href="#" style="display:block;text-align:center;padding:14px;border-radius:12px;background:#16a34a;color:#fff;font-weight:800;text-decoration:none">📱 UPI App se Pay Karein</a>
+      <label>Payment ke baad UTR / Reference number daalein</label>
+      <input id="utr" placeholder="Jaise 512345678901" autocomplete="off">
+      <button id="utrBtn" class="btn-green">UTR bhejein</button>
+      <div class="msg" id="utrMsg"></div>
+      <p class="small">UTR payment app ki history me milta hai. Dukaan payment check karke <b>Paid</b> mark karegi — usse pehle status "Verification baaki" rahega. Amount page ginati par estimate hai; asal page alag nikle to dukaan par hisaab theek ho jayega.</p>
+    </div>
     <p class="small">🔒 <b>Privacy:</b> Aapka document sirf dukaan (admin login) dekh sakti hai. Print ho jaane par document delete ho jata hai; sirf token/record 5 din rehta hai, phir wo bhi apne aap delete. Print dukaan ke printer par hoga — token number dukaan par batayein.</p>
   </div>
 </div>
@@ -134,13 +149,39 @@ body.admin-mode .wrap{max-width:1180px}body.admin-mode header{display:none}
     <div class="dhead" style="margin-top:18px"><b style="font-size:19px">📚 Live Document Print Queue</b>
       <button class="dbtn" id="refresh">🔄 Refresh</button></div>
     <div class="card" style="padding:6px 14px;overflow-x:auto"><table class="qtable">
-      <thead><tr><th>#</th><th>CUSTOMER / TOKEN</th><th>DOCUMENT</th><th>COPIES</th><th>COLOR</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+      <thead><tr><th>#</th><th>CUSTOMER / TOKEN</th><th>DOCUMENT</th><th>COPIES</th><th>COLOR</th><th>PAYMENT</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
       <tbody id="jobs"></tbody></table></div>
     <div class="card">
       <div class="dhead"><b style="font-size:18px">📊 5 Dino ki Summary</b>
       <span><button class="dbtn" id="sumPrint">🖨️ Summary Print</button>
       <button class="dbtn" id="sumCsv">⬇️ CSV Download</button></span></div>
       <div style="overflow-x:auto"><table class="qtable" id="sumTable"></table></div>
+    </div>
+    <div class="card">
+      <b style="font-size:18px">💳 Online Payment Settings</b>
+      <p class="small">Apna UPI ID daalein to customer upload ke baad UPI QR se pay karega aur UTR bhejega. Aap queue me payment check karke <b>Verify — Paid</b> dabayenge, tabhi Paid dikhega. UPI ID khaali rakha to payment step nahi aayega, purana flow chalega. Bina Paid hue Print Agent print nahi karega.</p>
+      <div class="row">
+        <div><label>UPI ID</label><input id="upiId" placeholder="jaise dukaan@okhdfcbank"></div>
+        <div><label>UPI par naam</label><input id="upiName" placeholder="Savita Jan Seva Kendra"></div>
+        <div><label>B/W rate (₹ per page)</label><input id="rateBw" type="number" min="0" step="0.5"></div>
+        <div><label>Colour rate (₹ per page)</label><input id="rateColor" type="number" min="0" step="0.5"></div>
+      </div>
+      <button class="btn-green" id="savePay">Payment settings save karein</button>
+      <div class="msg" id="payMsg"></div>
+    </div>
+    <div class="card">
+      <b style="font-size:18px">🖨️ Print Agent (Windows Computer)</b>
+      <p class="small">Dukaan ke printer wale Windows computer par Print Agent chalega to pending document apne aap download hokar default printer par print hoga. Agent ke liye <b>alag key</b> banti hai — admin password kabhi share nahi hota. Key kho jaye ya computer badle to <b>Key Band Karein</b> dabakar nayi key banayein.</p>
+      <p class="small" id="agentState"></p>
+      <div class="dactions">
+        <button class="dbtn primary" id="agentKeyBtn">🔑 Agent Key Banayein</button>
+        <button class="dbtn" id="agentRevoke">⛔ Key Band Karein</button>
+        <a class="dbtn" href="/print-agent.ps1" download>⬇️ Print Agent Script</a>
+        <a class="dbtn" href="/print-agent-setup.bat" download>⬇️ Ek-Click Setup</a>
+        <a class="dbtn" href="/agent-guide.html" target="_blank">📖 Setup Guide (Hindi)</a>
+      </div>
+      <div class="msg" id="agentMsg"></div>
+      <p class="small">Tareeka: 1) Agent Key banayein 2) Computer par script + setup file download karke ek folder me rakhein 3) Setup file double-click karein, key paste karein. Poora tareeka guide me hai.</p>
     </div>
     <div class="card" style="max-width:520px">
       <b>Password badlein</b>
@@ -156,12 +197,40 @@ body.admin-mode .wrap{max-width:1180px}body.admin-mode header{display:none}
 <footer>सविता जन सेवा केन्द्र • Surjeet Kumar Verma • <a href="tel:+917522010241">+91 7522010241</a><br>
 <a href="#admin" id="adminLink">Dukaan login</a> • <a href="/poster.html">QR poster</a></footer>
 </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 async function api(body){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();}
 function show(el,text,ok){el.className='msg '+(ok?'ok':'err');el.style.display='block';el.innerHTML=text;}
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+let payCfg={enabled:false},curPages=1,curToken='';
+async function loadPayCfg(){try{const st=await api({action:'status'});if(st.payment)payCfg=st.payment;}catch(e){}updateEstimate();}
+async function countPages(f){
+  if(!f||f.type!=='application/pdf')return 1;
+  try{const txt=new TextDecoder('latin1').decode(await f.arrayBuffer());
+    const m=txt.match(/\/Type\s*\/Page(?![s\w])/g);
+    if(m&&m.length)return Math.min(500,m.length);
+    const c=txt.match(/\/Count\s+(\d+)/);if(c)return Math.min(500,Math.max(1,parseInt(c[1],10)));
+  }catch(e){}
+  return 1;
+}
+function updateEstimate(){
+  const f=$('file').files[0],box=$('estimate');
+  if(!payCfg.enabled||!f){box.style.display='none';return;}
+  const copies=Math.max(1,parseInt($('copies').value,10)||1);
+  const rate=$('color').value==='color'?payCfg.rate_color:payCfg.rate_bw;
+  box.style.display='block';
+  box.innerHTML='💰 Estimate: '+curPages+' page × '+copies+' copy × ₹'+rate+' = <b>₹'+(curPages*copies*rate)+'</b> (upload ke baad UPI se pay karna hoga)';
+}
+$('file').onchange=async e=>{curPages=await countPages(e.target.files[0]);updateEstimate();};
+$('copies').oninput=updateEstimate;$('color').onchange=updateEstimate;
+loadPayCfg();
+$('utrBtn').onclick=async()=>{
+  const out=await api({action:'pay_utr',token:curToken,utr:$('utr').value.trim()});
+  show($('utrMsg'),out.ok?'✅ '+esc(out.message):'❌ '+esc(out.error),out.ok);
+  if(out.ok)$('utrBtn').disabled=true;
+};
 $('send').onclick=async()=>{
   const f=$('file').files[0],msg=$('msg');
   if(!f)return show(msg,'Pehle PDF ya photo chunein.',false);
@@ -169,8 +238,21 @@ $('send').onclick=async()=>{
   $('send').disabled=true;$('send').textContent='Bhej rahe hain…';
   try{
     const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f);});
-    const out=await api({action:'upload',name:$('name').value,mobile:$('mobile').value,copies:$('copies').value,color:$('color').value,page_size:$('size').value,file_name:f.name,mime:f.type,data_base64:data});
-    if(out.ok)show(msg,'✅ Document dukaan ki print queue me aa gaya!<br>Aapka token: <span class="token">'+esc(out.token)+'</span><br>Dukaan par ye token batayein.',true);
+    const out=await api({action:'upload',name:$('name').value,mobile:$('mobile').value,copies:$('copies').value,color:$('color').value,page_size:$('size').value,file_name:f.name,mime:f.type,pages:curPages,data_base64:data});
+    if(out.ok){curToken=out.token;
+      show(msg,'✅ Document dukaan ki print queue me aa gaya!<br>Aapka token: <span class="token">'+esc(out.token)+'</span><br>Dukaan par ye token batayein.',true);
+      if(out.payment&&out.payment.required){
+        const pm=out.payment;
+        $('payBox').classList.remove('hidden');
+        $('payDetail').textContent=pm.pages+' page × '+pm.copies+' copy × ₹'+pm.rate+' ('+($('color').value==='color'?'Colour':'B/W')+') — Token '+out.token;
+        $('payAmount').textContent='₹'+pm.amount;
+        const upi='upi://pay?pa='+encodeURIComponent(pm.upi_id)+'&pn='+encodeURIComponent(pm.upi_name||'Savita Jan Seva Kendra')
+          +'&am='+pm.amount.toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Print '+out.token);
+        $('upiLink').href=upi;$('payQr').innerHTML='';
+        if(window.QRCode)new QRCode($('payQr'),{text:upi,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});
+        $('payBox').scrollIntoView({behavior:'smooth'});
+      }
+    }
     else show(msg,'❌ '+esc(out.error||'Error'),false);
   }catch(e){show(msg,'❌ Internet/server error. Dobara try karein.',false);}
   $('send').disabled=false;$('send').textContent='📤 Print ke liye bhejein';
@@ -206,26 +288,37 @@ async function loadJobs(){
   if(!out.ok){sessionStorage.removeItem('qr_token');location.reload();return;}
   curSettings=out.settings||{};
   $('autoPrint').checked=!!curSettings.auto_print;$('permMode').checked=!!curSettings.permission_mode;
+  if(document.activeElement.id!=='upiId')$('upiId').value=curSettings.upi_id||'';
+  if(document.activeElement.id!=='upiName')$('upiName').value=curSettings.upi_name||'';
+  if(document.activeElement.id!=='rateBw')$('rateBw').value=curSettings.rate_bw??5;
+  if(document.activeElement.id!=='rateColor')$('rateColor').value=curSettings.rate_color??10;
+  $('agentState').innerHTML=curSettings.agent_enabled?'✅ Agent key chalu hai ('+esc(curSettings.agent_key_hint||'')+'). Nayi key banane par purani band ho jayegi.':'⚠️ Abhi koi agent key nahi hai. Print Agent chalane ke liye key banayein.';
   $('autoDel').value=String(curSettings.auto_delete_hours||24);
   $('queueToggle').textContent=curSettings.queue_paused?'▶ Queue Band Hai — Chalu Karein':'⏸ Queue Active';
   $('liveBadge').textContent=curSettings.queue_paused?'● Queue Band Hai':'● Live Counter Queue Active';
   $('liveBadge').classList.toggle('paused',!!curSettings.queue_paused);
   $('stWalkin').textContent=out.stats.walkin;$('stPending').textContent=out.stats.pending;
   $('stPrinted').textContent=out.stats.printed;$('stRejected').textContent=out.stats.rejected;
-  const stName={pending:'PENDING',waiting:'APPROVAL BAAKI',done:'PRINTED ✅',rejected:'REJECTED',expired:'EXPIRED',deleted:'DELETED'};
+  const stName={pending:'PENDING',waiting:'APPROVAL BAAKI',printing:'PRINTING 🖨️',done:'PRINTED ✅',rejected:'REJECTED',expired:'EXPIRED',deleted:'DELETED'};
+  const payName={na:'—',unpaid:'PAYMENT BAAKI',utr_submitted:'VERIFICATION BAAKI',paid:'PAID ✅'};
   $('jobs').innerHTML=out.jobs.length?out.jobs.map((j,i)=>`<tr>
     <td>#${i+1}</td>
     <td><b>${esc(j.name||'Customer')}</b>${j.source==='walkin'?' <span class="pill p-waiting">WALK-IN</span>':''}<br><small>Token ${esc(j.token)}${j.mobile?' • 📞 '+esc(j.mobile):''}<br>${new Date(j.created_at).toLocaleString('hi-IN')}</small></td>
     <td><b>${esc(j.file_name)}</b><br><small>${j.file_size?Math.round(j.file_size/1024)+' KB • ':''}${esc(j.page_size)}</small></td>
-    <td>${j.copies}</td><td>${j.color==='color'?'Colour':'BW'}</td>
+    <td>${j.copies}${j.pages?'<br><small>'+j.pages+' page</small>':''}</td><td>${j.color==='color'?'Colour':'BW'}</td>
+    <td><span class="pill pay-${esc(j.pay_status||'na')}">${payName[j.pay_status||'na']||esc(j.pay_status)}</span>
+      ${j.amount_paise?'<br><small>₹'+(j.amount_paise/100)+'</small>':''}${j.utr?'<br><small>UTR: '+esc(j.utr)+'</small>':''}
+      ${['unpaid','utr_submitted'].includes(j.pay_status)?'<br><button class="abtn btn-green" onclick="actJob(\'verify_payment\','+j.id+')">✔ Verify — Paid</button>':''}
+      ${j.pay_status==='utr_submitted'?'<button class="abtn btn-red" onclick="actJob(\'reject_payment\','+j.id+')">UTR galat</button>':''}
+      ${j.agent_error?'<br><small style="color:#dc2626">Agent: '+esc(j.agent_error)+'</small>':''}</td>
     <td><span class="pill p-${esc(j.status)}">${stName[j.status]||esc(j.status)}</span></td>
-    <td>${(j.status==='pending'||j.status==='waiting')?`
+    <td>${(['pending','waiting','printing'].includes(j.status))?`
       ${j.status==='waiting'?`<button class="abtn btn-green" onclick="actJob('approve',${j.id})">✅ Approve</button>`:''}
       <button class="abtn btn-blue" onclick="getFile(${j.id},true)">🖨️ Print</button>
       <button class="abtn btn-green" onclick="getFile(${j.id},false)">⬇️ Download</button>
       <button class="abtn" onclick="actJob('done',${j.id})">Print ho gaya</button>
       <button class="abtn btn-red" onclick="actJob('${j.status==='waiting'?'reject':'delete'}',${j.id})">🗑️</button>`:'<small>—</small>'}</td></tr>`).join('')
-    :'<tr><td colspan="7" class="small">Queue khaali hai. Customer QR scan karke document bhejenge to yahan dikhega.</td></tr>';
+    :'<tr><td colspan="8" class="small">Queue khaali hai. Customer QR scan karke document bhejenge to yahan dikhega.</td></tr>';
   if(curSettings.auto_print&&!firstLoad){
     const fresh=out.jobs.filter(j=>j.status==='pending'&&!seenIds.has(j.id));
     if(fresh.length)getFile(fresh[0].id,true);
@@ -234,8 +327,8 @@ async function loadJobs(){
 }
 async function loadSummary(){
   const out=await api({action:'summary',token:tok()});if(!out.ok)return;summaryData=out;
-  const row=(d,b)=>`<tr${b?' style="font-weight:800;background:#f8fafc"':''}><td>${esc(d.date||'KUL (5 DIN)')}</td><td>${d.jobs}</td><td>${d.printed}</td><td>${d.pending}</td><td>${d.rejected}</td><td>${d.bw}</td><td>${d.color}</td><td>${d.copies}</td><td>${d.walkin}</td></tr>`;
-  $('sumTable').innerHTML='<thead><tr><th>DIN</th><th>JOBS</th><th>PRINTED</th><th>PENDING</th><th>REJECTED</th><th>B/W</th><th>COLOUR</th><th>COPIES</th><th>WALK-IN</th></tr></thead><tbody>'
+  const row=(d,b)=>`<tr${b?' style="font-weight:800;background:#f8fafc"':''}><td>${esc(d.date||'KUL (5 DIN)')}</td><td>${d.jobs}</td><td>${d.printed}</td><td>${d.pending}</td><td>${d.rejected}</td><td>${d.bw}</td><td>${d.color}</td><td>${d.copies}</td><td>${d.walkin}</td><td>₹${d.paid_amount||0}</td></tr>`;
+  $('sumTable').innerHTML='<thead><tr><th>DIN</th><th>JOBS</th><th>PRINTED</th><th>PENDING</th><th>REJECTED</th><th>B/W</th><th>COLOUR</th><th>COPIES</th><th>WALK-IN</th><th>PAID ₹</th></tr></thead><tbody>'
     +out.days.map(d=>row(d)).join('')+row(out.total,true)+'</tbody>';
 }
 window.getFile=async(id,print)=>{
@@ -269,9 +362,9 @@ $('directFile').onchange=async e=>{
 };
 $('sumCsv').onclick=()=>{
   if(!summaryData)return;
-  const lines=['Din,Jobs,Printed,Pending,Rejected,BW,Colour,Copies,Walk-in',
-    ...summaryData.days.map(d=>[d.date,d.jobs,d.printed,d.pending,d.rejected,d.bw,d.color,d.copies,d.walkin].join(',')),
-    ['KUL',summaryData.total.jobs,summaryData.total.printed,summaryData.total.pending,summaryData.total.rejected,summaryData.total.bw,summaryData.total.color,summaryData.total.copies,summaryData.total.walkin].join(',')];
+  const lines=['Din,Jobs,Printed,Pending,Rejected,BW,Colour,Copies,Walk-in,Paid Rs',
+    ...summaryData.days.map(d=>[d.date,d.jobs,d.printed,d.pending,d.rejected,d.bw,d.color,d.copies,d.walkin,d.paid_amount||0].join(',')),
+    ['KUL',summaryData.total.jobs,summaryData.total.printed,summaryData.total.pending,summaryData.total.rejected,summaryData.total.bw,summaryData.total.color,summaryData.total.copies,summaryData.total.walkin,summaryData.total.paid_amount||0].join(',')];
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));a.download='savita-print-summary-5din.csv';a.click();
 };
 $('sumPrint').onclick=()=>{
@@ -279,6 +372,23 @@ $('sumPrint').onclick=()=>{
   const w=window.open('','_blank');
   w.document.write('<title>5 Dino ki Summary</title><h2>सविता जन सेवा केन्द्र — 5 Dino ki Print Summary</h2>'+$('sumTable').outerHTML.replace('qtable',''));
   w.document.close();setTimeout(()=>w.print(),400);
+};
+$('savePay').onclick=async()=>{
+  const out=await api({action:'settings',token:tok(),upi_id:$('upiId').value.trim(),upi_name:$('upiName').value.trim(),rate_bw:$('rateBw').value,rate_color:$('rateColor').value});
+  show($('payMsg'),out.ok?(out.settings.payment_enabled?'✅ Payment chalu ho gaya. Customer ko ab UPI QR dikhega.':'✅ Save ho gaya. UPI ID khaali hai, payment step band rahega.'):'❌ '+esc(out.error),out.ok);
+  loadJobs();
+};
+$('agentKeyBtn').onclick=async()=>{
+  if(curSettings.agent_enabled&&!confirm('Nayi key banane par purani key band ho jayegi aur purana agent ruk jayega. Aage badhein?'))return;
+  const out=await api({action:'agent_key_create',token:tok()});
+  if(out.ok)show($('agentMsg'),'🔑 Agent key (sirf abhi dikh rahi hai, copy kar lein):<br><b style="word-break:break-all">'+esc(out.agent_key)+'</b><br>'+esc(out.message),true);
+  else show($('agentMsg'),'❌ '+esc(out.error),false);
+  loadJobs();
+};
+$('agentRevoke').onclick=async()=>{
+  if(!confirm('Agent key band karein? Print Agent turant ruk jayega.'))return;
+  await api({action:'agent_key_revoke',token:tok()});
+  show($('agentMsg'),'⛔ Agent key band ho gayi.',true);loadJobs();
 };
 $('changePw').onclick=async()=>{
   const out=await api({action:'change_password',token:tok(),old_password:$('oldPw').value,new_password:$('newPw').value});

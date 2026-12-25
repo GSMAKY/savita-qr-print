@@ -11,3 +11,15 @@ Surjeet Kumar Verma, +91 7522010241.
 
 Tables pehle API call par apne aap ban jati hain. Document print-done par ya 24 ghante baad delete ho jata hai.
 Asal auto-print ke liye printer wala computer chahiye; ye setup ek-click print/download queue deta hai. File limit 4 MB.
+
+## Online Payment (UPI)
+Dashboard > Online Payment Settings me dukaan apna UPI ID, UPI naam, B/W aur Colour per-page rate set kare.
+Customer upload ke baad amount (pages x copies x rate, PDF pages browser me gine jate hain, estimate) UPI QR/deep-link se pay karke UTR bhejta hai.
+Queue me status: PAYMENT BAAKI -> VERIFICATION BAAKI -> dukaan Verify dabaye tab PAID. Bina verification Paid nahi dikhta.
+UPI ID khaali ho to payment step skip, purana flow chalta hai. 5 din summary me Paid amount bhi aata hai.
+
+## Print Agent (Windows)
+Dashboard > Print Agent se alag agent key banayein (admin password share nahi hota), script + ek-click setup download karein.
+Guide: /agent-guide.html (Hindi). Agent queue poll karke Paid/na-payment pending document download karke default printer par print bhejta hai,
+status update karta hai, local file delete karta hai, log rakhta hai. Key dashboard se revoke ho sakti hai.
+PDF ke pakke silent print ke liye muft SumatraPDF.exe script wale folder me rakhein (guide me detail).
